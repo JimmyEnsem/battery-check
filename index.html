@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battery Capacity Calculation</title>
+<style>
+:root{
+  color-scheme:light;--ink:#152b36;--muted:#465d66;--paper:#f1f6f5;--line:#d2dfdf;
+  --teal:#096451;--mint:#83f3cf;--good:#146447;--bad:#a82e37;--amber:#734600
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at top,#e6f5ef,transparent 32rem),var(--paper);
+  font:16px/1.48 system-ui,-apple-system,"Segoe UI",sans-serif}
+.shell{width:min(100% - 24px,510px);margin:clamp(12px,4vw,40px) auto 24px}
+.hero{position:relative;isolation:isolate;overflow:hidden;padding:20px clamp(17px,5vw,27px) 23px;border-radius:22px 22px 0 0;color:white;
+  background:radial-gradient(ellipse at 100% 0%,#215861,transparent 76%),#102b38}
+.hero::after{content:"";position:absolute;z-index:-1;inset:0 0 0 55%;opacity:.16;pointer-events:none;
+  background-image:linear-gradient(#adffe6 1px,transparent 1px),linear-gradient(90deg,#adffe6 1px,transparent 1px);
+  background-size:18px 18px;mask-image:linear-gradient(90deg,transparent,#000)}
+.hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
+.eyebrow{margin:0;color:var(--mint);font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;font-weight:800}
+.battery{flex:none;color:var(--mint)}
+h1{margin:0;font-size:clamp(1.55rem,5.4vw,2.15rem);line-height:1.11;letter-spacing:-.035em;text-wrap:balance}
+.deck{margin:8px 0 0;color:#d4e8e8;font-size:.9rem}
+main{background:#fff;padding:18px clamp(15px,4.5vw,24px) 20px;border:1px solid var(--line);border-top:0;border-radius:0 0 22px 22px;
+  box-shadow:0 14px 34px #12374212}
+label{display:block;font-size:.92rem;font-weight:720;margin-bottom:4px}
+.field{margin:0 0 11px}
+input,select,button{width:100%;min-height:48px;font:inherit;border-radius:10px}
+input,select{font-size:18px;border:1px solid #81959a;background:#f9fcfb;color:var(--ink);padding:8px 12px}
+:focus-visible{outline:3px solid #067761;outline-offset:2px}
+.help,footer,.working,.warning{font-size:.82rem}
+.help,footer,.working{color:var(--muted)}
+.help{margin:6px 0 0}
+.result{margin-top:15px;padding:12px 14px;border-radius:13px;background:#edf5f4;border:1px solid #becfce;border-left:5px solid #456c70;
+  overflow-wrap:anywhere;scroll-margin:10px}
+.result::before{content:"";display:block;width:22px;height:3px;background:currentColor;opacity:.55;border-radius:3px;margin:1px 0 9px}
+.result p{margin:5px 0}
+.result .required{font-size:clamp(1.42rem,6.5vw,2rem);font-weight:820;line-height:1.12;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.result .status{display:inline-flex;margin:3px 0 0;padding:3px 9px;border-radius:6px;font-size:.92rem;font-weight:850;letter-spacing:.05em}
+.result[data-state=adequate]{background:#eaf7ef;border-color:#a5d7bb;border-left-color:var(--good)}
+.result[data-state=undersized]{background:#fff1f0;border-color:#ecc0bf;border-left-color:var(--bad)}
+[data-state=adequate] .status{color:var(--good);background:#ccebd9}
+[data-state=undersized] .status{color:var(--bad);background:#f9d9db}
+.result .working{border-top:1px solid #152b3626;padding-top:7px;margin-top:8px;font-variant-numeric:tabular-nums}
+.result .warning{color:var(--amber);background:#ffedc9;padding:7px 9px;border-radius:7px;margin-top:9px}
+button{margin-top:11px;background:#fff;border:1px solid #558178;color:var(--teal);font-weight:750;cursor:pointer}
+button:hover{background:#e9f5f0}
+button:active{background:#d7eee5}
+footer{padding:11px 9px 0}
+footer p{margin:0}
+</style>
+</head>
+<body>
+<div class="shell">
+<header class="hero">
+  <div class="hero-top">
+    <p class="eyebrow">Fire panel field check</p>
+    <svg class="battery" width="45" height="25" viewBox="0 0 45 25" fill="none" aria-hidden="true">
+      <rect x="1" y="3" width="38" height="19" rx="5" stroke="currentColor" stroke-width="2"/>
+      <path d="M43 9v7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      <path d="M7 8h6v9H7zm10 0h6v9h-6z" fill="currentColor"/>
+      <path d="M27 8h6v9h-6z" fill="currentColor" opacity=".4"/>
+    </svg>
+  </div>
+  <h1>Battery Capacity Calculation</h1>
+  <p class="deck">Check installed capacity against the required load.</p>
+</header>
+<main>
+  <form id="calculator">
+    <div class="field">
+      <label for="quiescent">Quiescent current (A)</label>
+      <input id="quiescent" type="number" inputmode="decimal" min="0" step="any" required autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="alarm">Alarm current (A)</label>
+      <input id="alarm" type="number" inputmode="decimal" min="0" step="any" required autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="standby">Standby period</label>
+      <select id="standby"><option value="72" selected>72 hours</option><option value="24">24 hours</option></select>
+    </div>
+    <div class="field">
+      <label for="installed">Installed battery capacity (Ah)</label>
+      <input id="installed" type="number" inputmode="decimal" min="0" step="any" required autocomplete="off" aria-describedby="battery-help">
+      <p class="help" id="battery-help">Batteries in series: enter the Ah of one battery (two 12 V 17 Ah in series = 17 Ah). Parallel strings: add the strings together.</p>
+    </div>
+    <div class="result" id="result" role="status" aria-live="polite" aria-atomic="true">
+      <p>Enter all four values</p>
+    </div>
+    <button type="reset">Clear</button>
+  </form>
+</main>
+<footer><p>Quick sizing check only. Measure with all ancillary loads connected and all alarm devices operating for the alarm reading. This does not test remaining battery capacity or certify compliance. Verify the standby period against the site requirements.</p></footer>
+</div>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const form = get("calculator"), result = get("result");
+const fields = ["quiescent", "alarm", "installed"].map(get);
+const sizes = [7n, 12n, 17n, 18n, 24n, 26n, 33n, 38n, 40n, 55n, 65n, 75n, 100n];
+
+// Keep comparisons and rounding exact, including decimal equality and half-cent ties.
+function decimal(input) {
+  const raw = input.value;
+  const parts = /^(-?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(raw);
+  if (!input.validity.valid || !Number.isFinite(input.valueAsNumber) ||
+      !parts || !(parts[2] || parts[3])) return null;
+  const places = (parts[3] || "").length - Number(parts[4] || 0);
+  if (!Number.isSafeInteger(places) || Math.abs(places) > 1000) return null;
+  const units = BigInt(parts[1] + (parts[2] + (parts[3] || "")));
+  return {units, places: units === 0n ? 0 : places, raw: units === 0n ? "0" : raw};
+}
+function fixed2(n, d, signed = false) {
+  const negative = n < 0n;
+  const cents = ((negative ? -n : n) * 200n + d) / (2n * d);
+  const sign = negative ? "-" : signed ? "+" : "";
+  return sign + cents / 100n + "." + String(cents % 100n).padStart(2, "0");
+}
+function show(state, lines) {
+  result.dataset.state = state;
+  result.replaceChildren(...lines.map(([style, value]) => {
+    const p = document.createElement("p");
+    p.className = style;
+    p.textContent = value;
+    return p;
+  }));
+}
+function update() {
+  const decimals = fields.map(decimal);
+  const hours = get("standby").value;
+  if (decimals.some(v => v === null) || decimals[2].units <= 0n ||
+      !["24", "72"].includes(hours)) {
+    show("", [["", "Enter all four values"]]);
+    return;
+  }
+  const places = Math.max(0, ...decimals.map(v => v.places));
+  const scale = 10n ** BigInt(places);
+  const [q, a, installed] = decimals.map(v => v.units * 10n ** BigInt(places - v.places));
+  // 1.25 × [(q × hours) + 2 × (a × 0.5)] = (5/4) × [(q × hours) + a].
+  const denom = 4n * scale, required = 5n * (q * BigInt(hours) + a);
+  const delta = 4n * installed - required;
+  const adequate = delta >= 0n;
+  const requiredText = fixed2(required, denom);
+  const margin = required === 0n ? "Margin not applicable." :
+    `Margin ${fixed2(delta * 100n, required, true)}%.`;
+  const shortfall = adequate ? "" : `Shortfall ${fixed2(-delta, denom)} Ah. `;
+  const lines = [
+    ["required", `${requiredText} Ah required`],
+    ["status", adequate ? "ADEQUATE" : "UNDERSIZED"],
+    ["", `Installed ${decimals[2].raw} Ah. ${shortfall}${margin}`]
+  ];
+  if (!adequate) {
+    const size = sizes.find(s => s * denom >= required);
+    lines.push(["", size === undefined ?
+      "Required capacity is above 100 Ah. Review the power supply design." :
+      `Suggestion only: next common battery size is ${size} Ah. Confirm the panel charger limit and enclosure space.`]);
+  }
+  lines.push(["working", `1.25 × [(${decimals[0].raw} × ${hours}) + 2 × (${decimals[1].raw} × 0.5)] = ${requiredText} Ah`]);
+  if (a < q) lines.push(["warning", "Alarm current is lower than quiescent current. Check the readings and that all alarm devices were operating."]);
+  if (q >= 10n * scale || a >= 30n * scale) lines.push(["warning", "These readings look high for amperes. Were they taken in milliamperes? 250 mA = 0.25 A."]);
+  show(adequate ? "adequate" : "undersized", lines);
+}
+form.addEventListener("input", update);
+form.addEventListener("change", update);
+form.addEventListener("reset", () => setTimeout(update, 0));
+form.addEventListener("submit", event => event.preventDefault());
+update();
+</script>
+</body>
+</html>
